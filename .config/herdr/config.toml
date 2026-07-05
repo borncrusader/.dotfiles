@@ -7,6 +7,7 @@ manifest_check = true
 
 [keys]
 prefix = "ctrl+a"
+split_vertical = "prefix+|"
 
 [ui.sound]
 enabled = false
