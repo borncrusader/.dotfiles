@@ -112,6 +112,7 @@ _create_link "$HOME/.dotfiles/.fzf.zsh" "$HOME/.fzf.zsh"
 _create_link "$HOME/.dotfiles/.fzf.bash" "$HOME/.fzf.bash"
 
 _create_link "$HOME/.dotfiles/.claude/commands/" "$HOME/.claude/commands"
+_create_link "$HOME/.dotfiles/.claude/settings.json "$HOME/.claude/settings.json"
 
 if [[ "$(uname)" = 'Linux' ]]; then
     _create_link "$HOME/.config/ghostty/config-linux" "$HOME/.config/ghostty/config-platform-specific"
