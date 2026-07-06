@@ -97,7 +97,6 @@ _function_exists() {
 #################################################
 # Path Manipulation
 #################################################
-_add_to_path "$HOME/bin"
 _add_to_path "$GOPATH/bin"
 _add_to_path "/usr/local/opt/gnu-sed/libexec/gnubin"
 _add_to_path "$HOME/bin/mac"
@@ -136,6 +135,9 @@ _add_to_path "$HOME/Library/Python/3.8/bin"
 _add_to_path "$HOME/adb-fastboot/platform-tools"
 
 _add_to_path "$HOME/.local/bin"
+
+# this should be after homebrew to take precedence
+_add_to_path "$HOME/bin"
 
 # pnpm
 if [ "$OS" = "MAC" ]; then
