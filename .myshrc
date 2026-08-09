@@ -418,12 +418,16 @@ if [ "$OS" = 'MAC' ] && [ -d /Library/Java/JavaVirtualMachines/zulu-17.jdk/Conte
     export JAVA_HOME=/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home
 fi
 
-# bun completions
-_source_if_exists "$HOME/.bun/_bun"
-
 # bun
-export BUN_INSTALL="$HOME/.bun"
-_add_to_path "$BUN_INSTALL/bin"
+if [ -d "$HOME/.bin" ]; then
+    export BUN_INSTALL="$HOME/.bun"
+    _add_to_path "$BUN_INSTALL/bin"
+
+    # shell completion
+    _source_if_exists "$BUN_INSTALL/_bun"
+fi
+
+_source_if_exists "$HOME/.myshrc_private"
 
 # do this last!
 _source_if_exists "$HOME/.myshrc_work"
