@@ -16,6 +16,8 @@ bin/zls
 bin/ion
 bin/gopls
 bin/code
+bin/nvim
+bin/herdr
 
 # alacritty
 .config/alacritty/custom.toml

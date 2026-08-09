@@ -1,0 +1,27 @@
+onboarding = false
+
+[update]
+channel = "stable"
+version_check = true
+manifest_check = true
+
+[keys]
+prefix = "ctrl+a"
+split_vertical = "prefix+|"
+switch_workspace = "prefix+shift+1..9"
+focus_agent = "prefix+alt+1..9"
+
+[ui]
+delivery = "ghostty"
+show_agent_labels_on_pane_borders = true
+prompt_new_tab_name = false
+tab_bar_position = "bottom"
+
+[ui.sound]
+enabled = false
+
+[ui.toast]
+delivery = "herdr"
+
+[experimental]
+pane_history = false

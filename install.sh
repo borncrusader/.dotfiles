@@ -55,7 +55,11 @@ _create_link() {
     fi
 
     if [[ -L "$2" ]]; then
-        if $VERBOSE; then echo "$2: link already exists"; fi
+        if [[ "$(readlink "$2")" != "$1" ]]; then
+            if $VERBOSE; then echo "$2: warning — link points to $(readlink "$2"), not $1"; fi
+        else
+            if $VERBOSE; then echo "$2: link already exists"; fi
+        fi
         return
     fi
 
@@ -105,6 +109,7 @@ _create_link "$HOME/.dotfiles/.bashrc" "$HOME/.bashrc"
 _create_link "$HOME/.dotfiles/.myshrc" "$HOME/.myshrc"
 _create_link "$HOME/.dotfiles/.profile" "$HOME/.profile"
 _create_link "$HOME/.dotfiles/.tmux.conf" "$HOME/.tmux.conf"
+_create_link "$HOME/.dotfiles/.config/herdr/config.toml" "$HOME/.config/herdr/config.toml"
 _create_link "$HOME/.dotfiles/.vimrc" "$HOME/.vimrc"
 _create_link "$HOME/.dotfiles/.psqlrc" "$HOME/.psqlrc"
 _create_link "$HOME/.dotfiles/zsh-vim-mode" "$HOME/.zsh-vim-mode"
@@ -112,6 +117,7 @@ _create_link "$HOME/.dotfiles/.fzf.zsh" "$HOME/.fzf.zsh"
 _create_link "$HOME/.dotfiles/.fzf.bash" "$HOME/.fzf.bash"
 
 _create_link "$HOME/.dotfiles/.claude/commands/" "$HOME/.claude/commands"
+_create_link "$HOME/.dotfiles/.claude/settings.json" "$HOME/.claude/settings.json"
 
 if [[ "$(uname)" = 'Linux' ]]; then
     _create_link "$HOME/.config/ghostty/config-linux" "$HOME/.config/ghostty/config-platform-specific"

@@ -30,6 +30,7 @@ export GOBIN="$GOPATH/bin"
 export NVM_DIR="$HOME/.nvm"
 export SSH_AUTH_SOCK="$HOME/.ssh/.auth_socket"
 export OBSIDIAN="$HOME/syncthing/obsidian"
+export SLATE="$HOME/syncthing/slate"
 export CODE="$HOME/code"
 export LANG="en_US.UTF-8"
 
@@ -96,7 +97,6 @@ _function_exists() {
 #################################################
 # Path Manipulation
 #################################################
-_add_to_path "$HOME/bin"
 _add_to_path "$GOPATH/bin"
 _add_to_path "/usr/local/opt/gnu-sed/libexec/gnubin"
 _add_to_path "$HOME/bin/mac"
@@ -135,6 +135,9 @@ _add_to_path "$HOME/Library/Python/3.8/bin"
 _add_to_path "$HOME/adb-fastboot/platform-tools"
 
 _add_to_path "$HOME/.local/bin"
+
+# this should be after homebrew to take precedence
+_add_to_path "$HOME/bin"
 
 # pnpm
 if [ "$OS" = "MAC" ]; then
@@ -175,5 +178,8 @@ _add_to_path "$HOME/.elan/bin"
 
 # work related profile (should be last)
 _source_if_exists "$HOME/.myshprofile_work"
+
+# opencode
+_add_to_path "$HOME/.opencode/bin"
 
 _sp=${_sp}_P
