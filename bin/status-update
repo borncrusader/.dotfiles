@@ -1,0 +1,18 @@
+#!/bin/bash
+
+set -euo pipefail
+
+if [[ $# -ge 1 && "$1" == "-h" ]]; then
+	echo "usage: $0 [username]"
+	exit 0
+fi
+
+# Show commits from the previous Mon-Sun week
+LAST_MON=$(date -v-mon -v-7d +%Y-%m-%d)  # macOS
+LAST_SUN=$(date -v-sun           +%Y-%m-%d)
+AUTHOR=${1:-$(git config user.name)}
+
+git --no-pager log --oneline --after="$LAST_MON" --before="$LAST_SUN" --author="$AUTHOR"
+
+COMMITS=$(git log --after="$LAST_MON" --before="$LAST_SUN" --author="$AUTHOR")
+echo "$COMMITS" | claude -p "Summarize these git commits grouped by date. For each day, give a 1-2 sentence summary of what was worked on. Be concise. Don't use emdashes"

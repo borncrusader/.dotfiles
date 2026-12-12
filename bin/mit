@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""mit - simple git worktree management."""
+
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+# ---------------------------------------------------------------------------
+# utils
+# ---------------------------------------------------------------------------
+
+# ANSI colors
+_GREEN = "\033[32m"
+_RED = "\033[31m"
+_DIM = "\033[2m"
+_RESET = "\033[0m"
+
+
+def _git(*args, check=True):
+    return subprocess.run(
+        ["git", *args], check=check, capture_output=True, text=True
+    )
+
+
+def _ensure_in_repo():
+    r = _git("rev-parse", "--is-inside-work-tree", check=False)
+    if r.returncode != 0:
+        print("error: not inside a git working tree", file=sys.stderr)
+        sys.exit(1)
+
+
+def _worktree_paths():
+    out = _git("worktree", "list", "--porcelain").stdout
+    paths = []
+    for line in out.splitlines():
+        if line.startswith("worktree "):
+            paths.append(Path(line[len("worktree "):]))
+    return paths
+
+
+def _check_symlink(path: Path, expected: Path) -> tuple[bool, str]:
+    """Return (ok, detail). Compares resolved targets."""
+    if not path.is_symlink():
+        if path.exists():
+            return False, "exists but is not a symlink"
+        return False, "missing"
+
+    try:
+        actual = path.resolve(strict=False)
+    except OSError as e:
+        return False, f"resolve failed: {e}"
+
+    expected_resolved = expected.resolve(strict=False)
+    if actual != expected_resolved:
+        return False, f"-> {os.readlink(path)} (expected {expected})"
+    return True, f"-> {os.readlink(path)}"
+
+
+def _fix_symlink(path: Path, expected: Path) -> tuple[bool, str]:
+    """Create or repair a symlink at path -> expected. Returns (ok, detail)."""
+    if path.exists() and not path.is_symlink():
+        return False, f"refusing to overwrite non-symlink at {path}"
+
+    if path.is_symlink():
+        path.unlink()
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.symlink_to(expected)
+    return True, f"-> {expected}"
+
+
+# ---------------------------------------------------------------------------
+# commands
+# ---------------------------------------------------------------------------
+
+
+def cmd_wl(_args):
+    _ensure_in_repo()
+    sys.stdout.write(_git("worktree", "list").stdout)
+
+
+def cmd_doctor(args):
+    _ensure_in_repo()
+
+    worktrees = _worktree_paths()
+    if not worktrees:
+        print("no worktrees found", file=sys.stderr)
+        sys.exit(1)
+
+    main = worktrees[0]
+    others = worktrees[1:]
+
+    vault = os.environ.get("VAULT")
+    if not vault:
+        print(f"{_RED}error:{_RESET} $VAULT is not set", file=sys.stderr)
+        sys.exit(1)
+    vault_path = Path(vault)
+
+    any_fail = False
+
+    def handle(label: str, path: Path, expected: Path):
+        nonlocal any_fail
+        ok, detail = _check_symlink(path, expected)
+        action = ""
+        if not ok and args.fix:
+            fixed, fix_detail = _fix_symlink(path, expected)
+            if fixed:
+                action = f" {_GREEN}fixed{_RESET}"
+                detail = fix_detail
+                ok = True
+            else:
+                action = f" {_RED}fix failed:{_RESET} {fix_detail}"
+        mark = f"{_GREEN}ok{_RESET}" if ok else f"{_RED}FAIL{_RESET}"
+        if not ok:
+            any_fail = True
+        print(f"  [{mark}] {label}{action} {_DIM}{detail}{_RESET}")
+
+    # main worktree
+    print(f"{main} {_DIM}(main){_RESET}")
+    handle(".human", main / ".human", vault_path)
+
+    # other worktrees
+    for wt in others:
+        print(f"{wt}")
+        for rel, target in [
+            ("CLAUDE.local.md", main / "CLAUDE.local.md"),
+            (".human", main / ".human"),
+            (".claude/settings.local.json", main / ".claude/settings.local.json"),
+        ]:
+            handle(rel, wt / rel, target)
+
+    sys.exit(1 if any_fail else 0)
+
+
+_AGENTS_SESSION = "agents"
+
+
+def _tmux(*args, check=True):
+    return subprocess.run(
+        ["tmux", *args], check=check, capture_output=True, text=True
+    )
+
+
+def _tmux_has_session(name: str) -> bool:
+    return _tmux("has-session", "-t", name, check=False).returncode == 0
+
+
+def cmd_agents(_args):
+    if _tmux_has_session(_AGENTS_SESSION):
+        print(f"session '{_AGENTS_SESSION}' already exists")
+    else:
+        _tmux("new-session", "-d", "-s", _AGENTS_SESSION)
+        _tmux("send-keys", "-t", f"{_AGENTS_SESSION}:0.0", "cdw", "Enter")
+        _tmux("split-window", "-h", "-t", f"{_AGENTS_SESSION}:0")
+        _tmux("send-keys", "-t", f"{_AGENTS_SESSION}:0.1", "cdw", "Enter")
+        _tmux("select-pane", "-t", f"{_AGENTS_SESSION}:0.0")
+
+    if os.environ.get("TMUX"):
+        os.execvp("tmux", ["tmux", "switch-client", "-t", _AGENTS_SESSION])
+    else:
+        os.execvp("tmux", ["tmux", "attach-session", "-t", _AGENTS_SESSION])
+
+
+# ---------------------------------------------------------------------------
+# main
+# ---------------------------------------------------------------------------
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="mit")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("wl", help="list worktrees in the current repo")
+    p_doctor = sub.add_parser("doctor", help="check worktree symlink invariants")
+    p_doctor.add_argument("--fix", action="store_true", help="repair broken symlinks")
+    sub.add_parser("agents", help="start/attach the 'agents' tmux session")
+
+    args = parser.parse_args()
+
+    handlers = {"wl": cmd_wl, "doctor": cmd_doctor, "agents": cmd_agents}
+    handlers[args.cmd](args)
+
+
+if __name__ == "__main__":
+    main()
