@@ -132,7 +132,7 @@ end
 function setupBindings()
 	local bindings = {}
 	if hostname == "nucleas-mbp" then
-		bindings[1] = "Ghostty"
+		bindings[1] = "Rex"
 		bindings[2] = "Code"
 		bindings[3] = "Brave"
 		bindings[4] = "Discord"
@@ -142,14 +142,14 @@ function setupBindings()
 		bindings[8] = "Spotify"
 		bindings[9] = "Obsidian"
 	else
-		bindings[1] = "Ghostty"
+		bindings[1] = "Rex"
 		bindings[2] = "Linear"
 		bindings[3] = "Brave"
 		bindings[4] = "Slack"
 		bindings[5] = "Google Chrome"
 		bindings[6] = "Google Calendar"
 		bindings[7] = "Gmail"
-		bindings[8] = "Cursor"
+		bindings[8] = nil
 		bindings[9] = "Obsidian"
 	end
 
