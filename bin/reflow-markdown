@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Reflow hard-wrapped Markdown into one logical line per paragraph/list-item.
+
+Terminal-friendly Markdown often hard-wraps prose at ~80-100 columns with a
+plain newline (no blank line, no trailing double-space, no trailing
+backslash). Renderers that treat a single newline as a real line break (many
+"paste markdown" importers, Google Docs, some Slack/GitHub renders) then show
+each paragraph as a staircase of short lines instead of flowing text.
+
+This script joins those wrapped lines back into a single line per paragraph
+or list item, while leaving structure-bearing constructs alone:
+
+  - fenced code blocks (``` or ~~~)
+  - tables (rows containing "|")
+  - horizontal rules (---, ***, ___)
+  - headings (#...)
+  - blank lines (paragraph/item boundaries)
+
+List items and blockquotes are reflowed *within* the item: a continuation
+line (no marker, usually indented) is joined onto the previous item; a line
+starting a new marker (-, *, +, "1.", ">") starts a new logical line.
+
+Usage:
+    reflow-markdown input.md > output.md
+    reflow-markdown input.md -o output.md
+    cat input.md | reflow-markdown - > output.md
+"""
+
+import argparse
+import re
+import sys
+
+FENCE_RE = re.compile(r"^(\s*)(```|~~~)")
+TABLE_ROW_RE = re.compile(r"^\s*\|")
+HR_RE = re.compile(r"^\s*([-*_])\1{2,}\s*$")
+HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s")
+LIST_MARKER_RE = re.compile(r"^(\s*)([-*+]|\d+[.)])(\s+)")
+BLOCKQUOTE_RE = re.compile(r"^(\s*>+)\s?")
+
+
+def is_table_block(lines):
+    return any(TABLE_ROW_RE.match(line) for line in lines)
+
+
+def is_hr_block(lines):
+    return len(lines) == 1 and bool(HR_RE.match(lines[0]))
+
+
+def starts_new_logical_line(line, is_first):
+    if is_first:
+        return True
+    if HEADING_RE.match(line):
+        return True
+    if LIST_MARKER_RE.match(line):
+        return True
+    if BLOCKQUOTE_RE.match(line):
+        return True
+    return False
+
+
+def reflow_block(lines):
+    """Reflow one blank-line-delimited block of non-blank lines."""
+    if is_table_block(lines) or is_hr_block(lines):
+        return lines
+
+    logical_lines = []
+    current = None
+    for i, line in enumerate(lines):
+        if starts_new_logical_line(line, is_first=(i == 0)):
+            if current is not None:
+                logical_lines.append(current)
+            current = line.rstrip()
+        else:
+            piece = line.strip()
+            if piece:
+                current = (current + " " + piece) if current else piece
+    if current is not None:
+        logical_lines.append(current)
+    return logical_lines
+
+
+def reflow(text):
+    lines = text.splitlines()
+    out = []
+    block = []
+    in_fence = False
+    fence_marker = None
+
+    def flush_block():
+        if block:
+            out.extend(reflow_block(block))
+            block.clear()
+
+    for line in lines:
+        fence_match = FENCE_RE.match(line)
+        if fence_match:
+            if not in_fence:
+                flush_block()
+                in_fence = True
+                fence_marker = fence_match.group(2)
+                out.append(line)
+            elif fence_match.group(2) == fence_marker:
+                in_fence = False
+                fence_marker = None
+                out.append(line)
+            else:
+                out.append(line)
+            continue
+
+        if in_fence:
+            out.append(line)
+            continue
+
+        if line.strip() == "":
+            flush_block()
+            out.append(line)
+            continue
+
+        block.append(line)
+
+    flush_block()
+    return "\n".join(out) + ("\n" if text.endswith("\n") else "")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("input", help="Markdown file to reflow, or '-' for stdin")
+    parser.add_argument("-o", "--output", help="Output file (default: stdout)")
+    args = parser.parse_args()
+
+    if args.input == "-":
+        text = sys.stdin.read()
+    else:
+        with open(args.input, "r") as f:
+            text = f.read()
+
+    result = reflow(text)
+
+    if args.output:
+        with open(args.output, "w") as f:
+            f.write(result)
+    else:
+        sys.stdout.write(result)
+
+
+if __name__ == "__main__":
+    main()

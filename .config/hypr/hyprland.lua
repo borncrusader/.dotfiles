@@ -6,7 +6,7 @@ hl.monitor({
 	output = "",
 	mode = "preferred",
 	position = "auto",
-	scale = "auto",
+	scale = "1.2",
 })
 
 ---------------------
@@ -23,6 +23,8 @@ local menu = "hyprlauncher"
 
 hl.on("hyprland.start", function()
 	hl.exec_cmd("hyprpaper")
+	-- hl.exec_cmd("hyprsunset")
+
 	hl.exec_cmd("pasystray")
 
 	-- hl.exec_cmd("waybar")
@@ -32,8 +34,9 @@ hl.on("hyprland.start", function()
 	-- hl.exec_cmd("mako")
 
 	-- hl.exec_cmd("waybar --config /home/ska/.config/waybar/current/config-river & hyprpaper")
-	-- hl.exec_cmd("wl-paste --type text --watch cliphist store") -- Stores only text data
-	-- hl.exec_cmd("wl-paste --type image --watch cliphist store") -- Stores only image data
+
+	hl.exec_cmd("wl-paste --type text --watch cliphist store") -- Stores only text data
+	hl.exec_cmd("wl-paste --type image --watch cliphist store") -- Stores only image data
 
 	-- hl.exec_cmd("parcelite")
 end)
@@ -42,8 +45,8 @@ end)
 ---- ENVIRONMENT VARIABLES ----
 -------------------------------
 
-hl.env("XCURSOR_SIZE", "16")
-hl.env("HYPRCURSOR_SIZE", "16")
+hl.env("XCURSOR_SIZE", "20")
+hl.env("HYPRCURSOR_SIZE", "20")
 hl.env("XDG_SESSION_TYPE", "wayland")
 
 -----------------------
@@ -114,7 +117,7 @@ hl.config({
 	},
 
 	animations = {
-		enabled = true,
+		enabled = false,
 	},
 })
 
