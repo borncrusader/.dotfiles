@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Carry macOS settings from one Mac to another.
+
+  old mac:  mac-settings snapshot            writes ~/mac-settings-<host>.plist
+  new mac:  mac-settings compare FILE > apply.sh
+            review apply.sh, delete what you don't want, then: bash apply.sh
+
+Neither command changes any settings. The snapshot can hold private data (more
+so with --all), so don't commit it or share it.
+"""
+import argparse
+import datetime
+import difflib
+import os
+import plistlib
+import re
+import shlex
+import subprocess
+import sys
+
+GLOBAL = "NSGlobalDomain"
+DOMAINS = [
+    GLOBAL,
+    "com.apple.dock",
+    "com.apple.finder",
+    "com.apple.desktopservices",
+    "com.apple.WindowManager",
+    "com.apple.spaces",
+    "com.apple.symbolichotkeys",
+    "com.apple.HIToolbox",
+    "com.apple.AppleMultitouchTrackpad",
+    "com.apple.driver.AppleBluetoothMultitouch.trackpad",
+    "com.apple.AppleMultitouchMouse",
+    "com.apple.driver.AppleBluetoothMultitouch.mouse",
+    "com.apple.controlcenter",
+    "com.apple.menuextra.clock",
+    "com.apple.screencapture",
+    "com.apple.screensaver",
+    "com.apple.universalaccess",
+    "com.apple.Accessibility",
+    "com.apple.sound.beep.feedback",
+    "com.apple.ActivityMonitor",
+    "com.apple.TextEdit",
+    "com.apple.Terminal",
+]
+
+# App state rather than settings.
+NOISE = re.compile(
+    r"NSWindow Frame|NSSplitView|NSToolbar|NSNav|NSOSPLast|NSStatusItem Preferred"
+    r"|NSTableView|NSLinguistic|WindowState|WindowFrame|Window\.?Bounds|Recent"
+    r"|^AKLast|LastSeen|LastUsed|LastRun|lastShow|LastCheck|LastLaunch|LastUpdate"
+    r"|last-|-last|Timestamp|Migrat|DidShow|HasShown|didPrompt|SULast|SUUpdate"
+    r"|^SpacesDisplayConfiguration$|^mod-count$|^trash-full$|^loc$|^region$"
+    r"|^persistent-(apps|others)$|^FXDesktopVolumePositions$|^GoToField"
+    r"|CloudKit|Analytics|Telemetry|uuid|^version$|Version$|BuildNumber",
+    re.IGNORECASE,
+)
+
+TEXT_COMMANDS = {
+    "power settings (change with: sudo pmset)": ["pmset", "-g", "custom"],
+    "key remapping (change with: hidutil)": [
+        "hidutil", "property", "--get", "UserKeyMapping"],
+}
+
+
+def run(cmd):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError:
+        return None
+
+
+def read_domain(domain, current_host):
+    host = ["-currentHost"] if current_host else []
+    result = run(["defaults"] + host + ["export", domain, "-"])
+    if result is None or result.returncode != 0:
+        return {}
+    try:
+        return plistlib.loads(result.stdout)
+    except Exception:
+        print("warning: could not parse %s" % domain, file=sys.stderr)
+        return {}
+
+
+def read_text():
+    out = {}
+    for name, cmd in TEXT_COMMANDS.items():
+        result = run(cmd)
+        if result is not None and result.returncode == 0:
+            out[name] = result.stdout.decode(errors="replace")
+    return out
+
+
+def snapshot(args):
+    domains = list(DOMAINS)
+    if args.all:
+        listed = run(["defaults", "domains"])
+        names = listed.stdout.decode().strip().split(", ") if listed else []
+        domains += [d for d in names if d and d not in domains]
+    data = {
+        "home": os.path.expanduser("~"),
+        "macos": run(["sw_vers", "-productVersion"]).stdout.decode().strip(),
+        "user": {d: read_domain(d, False) for d in domains},
+        "host": {d: read_domain(d, True) for d in domains},
+        "text": read_text(),
+    }
+    name = os.uname().nodename.split(".")[0]
+    path = args.output or os.path.expanduser("~/mac-settings-%s.plist" % name)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        plistlib.dump(data, f, fmt=plistlib.FMT_BINARY)
+    empty = [d for d in DOMAINS if not data["user"][d] and not data["host"][d]]
+    if empty:
+        print("no settings found (or no access) for: " + ", ".join(empty))
+    print("wrote " + path)
+
+
+def swap_home(value, old, new):
+    if isinstance(value, str):
+        return re.sub(re.escape(old) + r"(?=/|$)", lambda _: new, value)
+    if isinstance(value, list):
+        return [swap_home(v, old, new) for v in value]
+    if isinstance(value, dict):
+        return {k: swap_home(v, old, new) for k, v in value.items()}
+    return value
+
+
+def fragment(value):
+    """XML for one value, without the plist wrapper."""
+    xml = plistlib.dumps(value, sort_keys=False).decode()
+    return xml[xml.index('<plist version="1.0">') + 21:xml.rindex("</plist>")].strip()
+
+
+def write_args(value):
+    if isinstance(value, bool):
+        return ["-bool", "true" if value else "false"]
+    if isinstance(value, int):
+        return ["-int", str(value)]
+    if isinstance(value, float):
+        return ["-float", repr(value)]
+    if isinstance(value, str):
+        return ["-string", value]
+    return [fragment(value)]
+
+
+def brief(value):
+    text = " ".join(repr(value).split())
+    return text if len(text) <= 100 else text[:97] + "..."
+
+
+def is_noise(key, value):
+    return isinstance(value, (bytes, datetime.datetime)) or bool(NOISE.search(key))
+
+
+def domain_commands(domain, old, new, current_host, show_noise):
+    base = ["defaults"] + (["-currentHost"] if current_host else [])
+    base += ["write", domain]
+    lines, count, skipped = [], 0, 0
+    for key in sorted(old):
+        value, current = old[key], new.get(key)
+        if key in new and value == current:
+            continue
+        if is_noise(key, value) and not show_noise:
+            skipped += 1
+            continue
+        try:
+            if isinstance(value, dict) and isinstance(current, dict):
+                # Only touch the entries that differ.
+                changed = {k: v for k, v in value.items()
+                           if k not in current or current[k] != v}
+                if not changed:
+                    continue
+                cmds = [(base + [key, "-dict-add", k, fragment(v)],
+                         brief(current[k]) if k in current else "not set")
+                        for k, v in changed.items()]
+            else:
+                cmds = [(base + [key] + write_args(value),
+                         brief(current) if key in new else "not set")]
+        except (TypeError, ValueError, OverflowError):
+            skipped += 1
+            continue
+        for cmd, now in cmds:
+            lines.append("# now: " + now)
+            lines.append(" ".join(shlex.quote(c) for c in cmd))
+            count += 1
+    return lines, count, skipped
+
+
+def compare(args):
+    with open(args.file, "rb") as f:
+        old = plistlib.load(f)
+    home = os.path.expanduser("~")
+    version = run(["sw_vers", "-productVersion"]).stdout.decode().strip()
+    print("#!/bin/bash")
+    print("# Settings that differ on the old Mac (macOS %s) from this one (%s)."
+          % (old["macos"], version))
+    print("# Review first: delete anything you don't recognise or want.")
+    total = skipped = 0
+    for scope, current_host in (("user", False), ("host", True)):
+        for domain, values in old[scope].items():
+            values = swap_home(values, old["home"], home)
+            lines, n, s = domain_commands(
+                domain, values, read_domain(domain, current_host),
+                current_host, args.noise)
+            total += n
+            skipped += s
+            if lines:
+                print("\n#### %s%s" % (domain, " (this host)" if current_host else ""))
+                print("\n".join(lines))
+    now = read_text()
+    for name, text in old["text"].items():
+        diff = list(difflib.unified_diff(
+            now.get(name, "").splitlines(), text.splitlines(),
+            "this mac", "old mac", lineterm=""))
+        if diff:
+            print("\n#### %s: not applied, for reference" % name)
+            print("\n".join("# " + line for line in diff))
+    print("\n#### reload; log out and back in for the rest")
+    print("killall Dock Finder SystemUIServer ControlCenter 2>/dev/null || true")
+    print("%d differences, %d skipped as app state (--noise shows them)"
+          % (total, skipped), file=sys.stderr)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("snapshot", help="save this Mac's settings to a file")
+    p.add_argument("--all", action="store_true",
+                   help="every app's settings, not just macOS ones")
+    p.add_argument("-o", "--output", help="output file")
+    p.set_defaults(func=snapshot)
+    p = sub.add_parser("compare", help="print commands for what differs here")
+    p.add_argument("file", help="snapshot from the old Mac")
+    p.add_argument("--noise", action="store_true", help="include likely app state")
+    p.set_defaults(func=compare)
+    args = parser.parse_args()
+    if sys.platform != "darwin":
+        sys.exit("mac-settings only works on macOS")
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

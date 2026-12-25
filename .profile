@@ -160,6 +160,9 @@ if [ -d "/opt/cuda" ]; then
 fi
 # end_cuda
 
+# local bin
+_add_to_path "$HOME/.local/bin"
+
 # antigravity
 _add_to_path "$HOME/.antigravity/antigravity/bin"
 

@@ -10,7 +10,17 @@ cd ~/.dotfiles
 ./install.sh
 ```
 
-The install script creates symlinks from `~/.dotfiles` to your home directory, backing up any existing files to `*.back`.
+The install script creates symlinks from `~/.dotfiles` to your home directory, backing up any existing files to `*.back`. It also applies macOS settings and installs a few basics.
+
+To run only part of it, pass a command:
+
+```bash
+./install.sh links      # only create symlinks
+./install.sh settings   # only apply system settings (macOS)
+./install.sh all        # everything (default)
+```
+
+Add `--dry-run` to preview the changes.
 
 ## Repository Structure
 
@@ -105,6 +115,37 @@ Additionally zsh sources `/etc/zsh/zlogout` and `~/.zlogout` at logout, and `/et
 
 - **Environment variables** are shared across all shells → put in `*profile` files
 - **Aliases** are local to a shell → put in `*rc` files
+
+## Moving macOS Settings to Another Mac
+
+`bin/mac-settings` finds settings on an old Mac that differ on a new one. It needs `python3` (from `xcode-select --install`).
+
+```bash
+# old mac: writes ~/mac-settings-<host>.plist (--all includes every app)
+mac-settings snapshot
+
+# new mac: copy the plist over, then
+mac-settings compare ~/mac-settings-<host>.plist > apply.sh
+# review apply.sh and delete anything unwanted before running it
+bash apply.sh
+```
+
+Log out and back in afterwards. `snapshot` and `compare` don't change any settings; only `apply.sh` does.
+
+The snapshot is a binary plist. To read it:
+
+```bash
+# everything
+plutil -p ~/mac-settings-<host>.plist | less
+
+# one domain (escape the dots in its name)
+plutil -extract 'user.com\.apple\.dock' xml1 -o - ~/mac-settings-<host>.plist
+
+# readable copy (without -o, the original is converted in place)
+plutil -convert xml1 -o ~/mac-settings.xml ~/mac-settings-<host>.plist
+```
+
+Snapshots can contain private data, so don't commit them.
 
 ## FZF Integration
 

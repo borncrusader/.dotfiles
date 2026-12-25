@@ -4,22 +4,43 @@ set -euo pipefail
 
 DRY_RUN=false
 VERBOSE=false
+COMMAND=""
+
+_usage() {
+    echo "Usage: install.sh [command] [options]"
+    echo ""
+    echo "Commands:"
+    echo "  links           only create symlinks"
+    echo "  settings        only apply system settings (macOS)"
+    echo "  all             links, settings, homebrew, software update, gitconfig"
+    echo "                  and SSH key (default)"
+    echo ""
+    echo "Options:"
+    echo "  -n, --dry-run   show what would be done without making changes"
+    echo "  -v, --verbose   show skipped steps and commands as they run"
+    echo "  -h, --help      show this help"
+}
 
 for arg in "$@"; do
     case "$arg" in
         --dry-run|-n) DRY_RUN=true ;;
         --verbose|-v) VERBOSE=true ;;
-        --help|-h)
-            echo "Usage: install.sh [options]"
-            echo ""
-            echo "Options:"
-            echo "  -n, --dry-run   show what would be done without making changes"
-            echo "  -v, --verbose   show skipped steps and commands as they run"
-            echo "  -h, --help      show this help"
-            exit 0
+        --help|-h) _usage; exit 0 ;;
+        links|settings|all)
+            if [[ -n "$COMMAND" ]]; then
+                echo "error: only one command can be given" >&2
+                exit 1
+            fi
+            COMMAND="$arg"
+            ;;
+        *)
+            echo "error: unknown argument: $arg" >&2
+            _usage >&2
+            exit 1
             ;;
     esac
 done
+COMMAND="${COMMAND:-all}"
 
 _run() {
     # usage: _run "description" cmd args...
@@ -84,7 +105,7 @@ _run_with_prompt() {
     fi
 }
 
-if ! $DRY_RUN; then
+if ! $DRY_RUN && [[ "$COMMAND" != settings ]]; then
     case "${SHELL:-}" in
         */bash|*/zsh) ;;
         *)
@@ -98,46 +119,56 @@ if ! $DRY_RUN; then
     esac
 fi
 
-_create_link "$HOME/.dotfiles/bin/" "$HOME/bin"
-_create_link "$HOME/.dotfiles/.config/nvim/" "$HOME/.config/nvim"
-_create_link "$HOME/.dotfiles/.config/ghostty/" "$HOME/.config/ghostty"
+_install_links() {
+    _create_link "$HOME/.dotfiles/bin/" "$HOME/bin"
+    _create_link "$HOME/.dotfiles/.config/nvim/" "$HOME/.config/nvim"
+    _create_link "$HOME/.dotfiles/.config/ghostty/" "$HOME/.config/ghostty"
+    _create_link "$HOME/.dotfiles/.config/rex" "$HOME/.config/rex"
 
-_create_link "$HOME/.dotfiles/.zprofile" "$HOME/.zprofile"
-_create_link "$HOME/.dotfiles/.zshrc" "$HOME/.zshrc"
-_create_link "$HOME/.dotfiles/.bash_profile" "$HOME/.bash_profile"
-_create_link "$HOME/.dotfiles/.bashrc" "$HOME/.bashrc"
-_create_link "$HOME/.dotfiles/.myshrc" "$HOME/.myshrc"
-_create_link "$HOME/.dotfiles/.profile" "$HOME/.profile"
-_create_link "$HOME/.dotfiles/.tmux.conf" "$HOME/.tmux.conf"
-_create_link "$HOME/.dotfiles/.config/herdr/config.toml" "$HOME/.config/herdr/config.toml"
-_create_link "$HOME/.dotfiles/.vimrc" "$HOME/.vimrc"
-_create_link "$HOME/.dotfiles/.psqlrc" "$HOME/.psqlrc"
-_create_link "$HOME/.dotfiles/zsh-vim-mode" "$HOME/.zsh-vim-mode"
-_create_link "$HOME/.dotfiles/.fzf.zsh" "$HOME/.fzf.zsh"
-_create_link "$HOME/.dotfiles/.fzf.bash" "$HOME/.fzf.bash"
+    _create_link "$HOME/.dotfiles/.zprofile" "$HOME/.zprofile"
+    _create_link "$HOME/.dotfiles/.zshrc" "$HOME/.zshrc"
+    _create_link "$HOME/.dotfiles/.bash_profile" "$HOME/.bash_profile"
+    _create_link "$HOME/.dotfiles/.bashrc" "$HOME/.bashrc"
+    _create_link "$HOME/.dotfiles/.myshrc" "$HOME/.myshrc"
+    _create_link "$HOME/.dotfiles/.profile" "$HOME/.profile"
+    _create_link "$HOME/.dotfiles/.tmux.conf" "$HOME/.tmux.conf"
+    _create_link "$HOME/.dotfiles/.config/herdr/config.toml" "$HOME/.config/herdr/config.toml"
+    _create_link "$HOME/.dotfiles/.vimrc" "$HOME/.vimrc"
+    _create_link "$HOME/.dotfiles/.psqlrc" "$HOME/.psqlrc"
+    _create_link "$HOME/.dotfiles/zsh-vim-mode" "$HOME/.zsh-vim-mode"
+    _create_link "$HOME/.dotfiles/.fzf.zsh" "$HOME/.fzf.zsh"
+    _create_link "$HOME/.dotfiles/.fzf.bash" "$HOME/.fzf.bash"
 
-_create_link "$HOME/.dotfiles/.claude/commands/" "$HOME/.claude/commands"
-_create_link "$HOME/.dotfiles/.claude/settings.json" "$HOME/.claude/settings.json"
+    _create_link "$HOME/.dotfiles/.claude/commands/" "$HOME/.claude/commands"
+    _create_link "$HOME/.dotfiles/.claude/settings.json" "$HOME/.claude/settings.json"
 
-if [[ "$(uname)" = 'Linux' ]]; then
-    _create_link "$HOME/.config/ghostty/config-linux" "$HOME/.config/ghostty/config-platform-specific"
+    if [[ "$(uname)" = 'Linux' ]]; then
+        _create_link "$HOME/.config/ghostty/config-linux" "$HOME/.config/ghostty/config-platform-specific"
 
-    _create_link "$HOME/.dotfiles/.config/i3/" "$HOME/.config/i3"
-    _create_link "$HOME/.dotfiles/.xinitrc" "$HOME/.xinitrc"
-    _create_link "$HOME/.dotfiles/.xmodmap" "$HOME/.xmodmap"
-    _create_link "$HOME/.dotfiles/.gtkrc-2.0" "$HOME/.gtkrc-2.0"
-    _create_link "$HOME/.dotfiles/.i3status.conf" "$HOME/.i3status.conf"
-    _create_link "$HOME/.dotfiles/.i3blocks.conf" "$HOME/.i3blocks.conf"
-    _create_link "$HOME/.dotfiles/.Xresources" "$HOME/.Xresources"
+        _create_link "$HOME/.dotfiles/.config/i3/" "$HOME/.config/i3"
+        _create_link "$HOME/.dotfiles/.xinitrc" "$HOME/.xinitrc"
+        _create_link "$HOME/.dotfiles/.xmodmap" "$HOME/.xmodmap"
+        _create_link "$HOME/.dotfiles/.gtkrc-2.0" "$HOME/.gtkrc-2.0"
+        _create_link "$HOME/.dotfiles/.i3status.conf" "$HOME/.i3status.conf"
+        _create_link "$HOME/.dotfiles/.i3blocks.conf" "$HOME/.i3blocks.conf"
+        _create_link "$HOME/.dotfiles/.Xresources" "$HOME/.Xresources"
 
-    _create_link "$HOME/.dotfiles/.config/waybar/" "$HOME/.config/waybar"
-    _create_link "$HOME/.dotfiles/.config/hypr/" "$HOME/.config/hypr"
-elif [[ "$(uname)" = 'Darwin' ]]; then
-    _create_link "$HOME/.config/ghostty/config-macos" "$HOME/.config/ghostty/config-platform-specific"
+        _create_link "$HOME/.dotfiles/.config/waybar/" "$HOME/.config/waybar"
+        _create_link "$HOME/.dotfiles/.config/hypr/" "$HOME/.config/hypr"
+    elif [[ "$(uname)" = 'Darwin' ]]; then
+        _create_link "$HOME/.config/ghostty/config-macos" "$HOME/.config/ghostty/config-platform-specific"
 
-    _create_link "$HOME/.dotfiles/.hammerspoon/" "$HOME/.hammerspoon"
+        _create_link "$HOME/.dotfiles/.hammerspoon/" "$HOME/.hammerspoon"
 
-    _create_link "$HOME/.dotfiles/alfred/" "$HOME/alfred"
+        _create_link "$HOME/.dotfiles/alfred/" "$HOME/alfred"
+    fi
+}
+
+_install_settings() {
+    if [[ "$(uname)" != 'Darwin' ]]; then
+        echo "no system settings to apply on $(uname)"
+        return
+    fi
 
     _run "replace caps-lock with ctrl" \
         hidutil property --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x700000039,"HIDKeyboardModifierMappingDst":0x7000000E0}]}'
@@ -173,6 +204,16 @@ elif [[ "$(uname)" = 'Darwin' ]]; then
     _run "restart Dock to apply changes" \
         killall Dock
 
+    _run_with_prompt "set timezone to America/Los_Angeles" \
+        sudo systemsetup -settimezone "America/Los_Angeles"
+
+    _run "activate macOS settings" \
+        /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u
+}
+
+_install_packages() {
+    [[ "$(uname)" = 'Darwin' ]] || return 0
+
     if [[ ! -f "/opt/homebrew/bin/brew" ]]; then
         _run "install homebrew" \
             /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
@@ -182,18 +223,13 @@ elif [[ "$(uname)" = 'Darwin' ]]; then
             /opt/homebrew/bin/brew install --cask keepingyouawake
     fi
 
-    _run_with_prompt "set timezone to America/Los_Angeles" \
-        sudo systemsetup -settimezone "America/Los_Angeles"
-
     _run_with_prompt "run software update" \
         sudo softwareupdate -i -a --agree-to-license
+}
 
-    _run "activate macOS settings" \
-        /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u
-fi
-
-if [[ ! -f "$HOME/.gitconfig" ]]; then
-    _write "$HOME/.gitconfig" <<'EOF'
+_install_identity() {
+    if [[ ! -f "$HOME/.gitconfig" ]]; then
+        _write "$HOME/.gitconfig" <<'EOF'
 [include]
 	path = ~/.dotfiles/.gitconfig
 
@@ -201,9 +237,21 @@ if [[ ! -f "$HOME/.gitconfig" ]]; then
 # [includeIf "gitdir:~/work/"]
 # 	path = ~/.gitconfig-work
 EOF
-fi
+    fi
 
-if [[ ! -f "$HOME/.ssh/id_ed25519" ]]; then
-    _run "create ed25519 SSH key" \
-        ssh-keygen -o -a 256 -t ed25519 -C "$(hostname)-$(date +'%d-%m-%Y')"
-fi
+    if [[ ! -f "$HOME/.ssh/id_ed25519" ]]; then
+        _run "create ed25519 SSH key" \
+            ssh-keygen -o -a 256 -t ed25519 -C "$(hostname)-$(date +'%d-%m-%Y')"
+    fi
+}
+
+case "$COMMAND" in
+    links) _install_links ;;
+    settings) _install_settings ;;
+    all)
+        _install_links
+        _install_settings
+        _install_packages
+        _install_identity
+        ;;
+esac
