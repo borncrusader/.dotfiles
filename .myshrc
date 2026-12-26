@@ -67,6 +67,7 @@ alias hx='helix'
 
 alias cdc='cd $CODE'
 alias cdp='cd $CODE/personal'
+alias cdproto='cd $CODE/prototypes'
 alias cdl='cd $CODE/learn'
 alias cdg='cd $GOPATH'
 alias cdmygo='cd $GOPATH/src/github.com/borncrusader'
